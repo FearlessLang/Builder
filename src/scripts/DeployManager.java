@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import tools.ChildJvm;
 import tools.Fs;
 import tools.JavacTool;
+import offensiveUtils.Require;
 import utils.Join;
 import utils.OneOr;
 import utils.Push;
@@ -45,14 +46,17 @@ public final class DeployManager{
     run(out, Path.of(System.getProperty("java.home"), "bin", "java"+exe).toString(), "-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator",
       "-D"+JavacTool.appDirKey+"="+app, "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey, "-p", app.resolve(JavacTool.deployedModsDirName).toString(), "-m", "FearlessManager/manager.BaseCacheMain");
     if (Fs.isMac()){ run(out, "codesign", "--force", "--deep", "--sign", "-", programs.toString()); }
-    Fs.copyFresh(repositories.resolve("ManagerGui").resolve("manager_gui"), root.resolve("fearless_projects").resolve("manager_gui"));
+    var gui= root.resolve("fearless_projects").resolve("manager_gui");
+    Fs.copyFresh(repositories.resolve("ManagerGui").resolve("manager_gui"), gui);
+    Fs.rmTree(gui.resolve(".fearless_out"));
+    Fs.rmTree(gui.resolve(".out"));
     zip(out.resolve("fearless.zip"));
     Fs.rmTree(mods);
     System.out.println("Deployed to "+root);
   }
   static void run(Path folder, String... command) throws IOException, InterruptedException{
     var code= Fs.processBuilder(List.of(command)).directory(folder.toFile()).inheritIO().start().waitFor();
-    assert code == 0;
+    Require.check(code == 0, "The command "+List.of(command)+" ended with the exit code "+code);
   }
   static void modules(){
     Fs.ensureDir(mods);
