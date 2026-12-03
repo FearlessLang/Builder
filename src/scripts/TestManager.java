@@ -24,7 +24,6 @@ public final class TestManager{
     DeployManager.modules();
     var message= manager.resolve("fearless_message");
     DeployManager.run(message, "cargo", "test", "--release");
-    DeployManager.run(message, "cargo", "build", "--release");
     test("fearless_manager", "-DfearlessMessage="+message.resolve("target").resolve("release").resolve("fearlessMessage"+DeployManager.exe));
     test("fearless_on_click");
     Fs.rmTree(DeployManager.mods);

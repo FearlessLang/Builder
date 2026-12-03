@@ -73,8 +73,8 @@ public final class DeployManager{
     module("Commons", repositories.resolve("Commons").resolve("src"));
     module("FearlessFrontend", repositories.resolve("Frontend").resolve("FearlessFrontend").resolve("src"), repositories.resolve("Frontend").resolve("FearlessFrontend").resolve("srcModule"));
     module("Coordinator", repositories.resolve("Coordinator").resolve("src"), repositories.resolve("Coordinator").resolve("srcModule"));
-    module("FearlessManager", repositories.resolve("Manager").resolve("fearless_manager").resolve("src"), repositories.resolve("Manager").resolve("fearless_manager").resolve("src_module"));
     module("FearlessOnClick", repositories.resolve("Manager").resolve("fearless_on_click").resolve("src"), repositories.resolve("Manager").resolve("fearless_on_click").resolve("src_module"));
+    module("FearlessManager", repositories.resolve("Manager").resolve("fearless_manager").resolve("src"), repositories.resolve("Manager").resolve("fearless_manager").resolve("src_module"));
   }
   static void module(String name, Path... srcs){
     var classes= out.resolve("_classes").resolve(name);
@@ -109,7 +109,7 @@ public final class DeployManager{
     var runtime= runtime();
     Fs.runTool("jpackage", List.of("--type", "app-image", "--dest", out.toString(), "--name", "fearlessManager", "--icon", icon.toString(),
       "--module-path", mods.toString(), "--module", "FearlessManager/manager.Main", "--runtime-image", runtime.toString(),
-      "--java-options", options("Commons,Coordinator,FearlessManager"), "--add-launcher", "fearlessOnClick="+onClick, "--app-content", content.toString()));
+      "--java-options", options("Commons,Coordinator,FearlessOnClick"), "--add-launcher", "fearlessOnClick="+onClick, "--app-content", content.toString()));
     Fs.rmTree(runtime);
     Fs.rmTree(out.resolve("_content"));
     return out.resolve("fearlessManager"+(Fs.isMac() ? ".app" : ""));
