@@ -9,6 +9,8 @@ import java.nio.ByteOrder;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -49,6 +51,7 @@ public final class DeployManager{
     run(out, Path.of(System.getProperty("java.home"), "bin", "java"+exe).toString(), "-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator",
       "-D"+JavacTool.appDirKey+"="+app, "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey, "-p", app.resolve(JavacTool.deployedModsDirName).toString(), "-m", "FearlessManager/manager.BaseCacheMain");
     copiedLinks(programs);
+    //On macOS the Java runtime gives the open event of the desk to a program only when the Info.plist of the bundle of that program has the key CFBundleDocumentTypes: an empty list claims no file.
     if (Fs.isMac()){
       run(out, "plutil", "-insert", "CFBundleDocumentTypes", "-array", programs.resolve("Contents").resolve("Info.plist").toString());
       run(out, "codesign", "--force", "--deep", "--sign", "-", programs.toString());
@@ -114,7 +117,6 @@ public final class DeployManager{
     Fs.rmTree(out.resolve("_content"));
     return out.resolve("fearlessManager"+(Fs.isMac() ? ".app" : ""));
   }
-  /// On macOS the Java runtime gives the open event of the desk to a program only when the Info.plist of the bundle of that program has the key CFBundleDocumentTypes: main adds that key with an empty list, which claims no file.
   /// The zip holds no link: each link of the image becomes a copy of the file that the link names, before the image is signed.
   static void copiedLinks(Path programs) throws IOException{
     for (var link : Fs.walk(programs, s -> s.filter(Files::isSymbolicLink).toList())){
@@ -136,13 +138,17 @@ public final class DeployManager{
     }
     Files.write(zip, b.array());
   }
+  /// A zip stores the time of an entry with no time zone, and the program that extracts the zip reads that time in the time zone of its own desk.
+  /// The time zones of the world span 26 hours: an entry with the time of its file less 26 hours is extracted with a time in the past on every desk, and a fearless project with a time in the future does not compile.
+  static FileTime past(Path p) throws IOException{ return FileTime.from(Files.getLastModifiedTime(p).toInstant().minus(Duration.ofHours(26))); }
   /// The zip keeps the permissions of the files on the desks that have them: a program stays a program.
   static void zip(Path zip) throws IOException{
     try (var fs= FileSystems.newFileSystem(zip, Map.of("create", "true", "enablePosixFileAttributes", "true"))){
       for (var p : Fs.walk(root, Stream::toList)){
         var to= fs.getPath("/fearless").resolve(root.relativize(p).toString().replace(root.getFileSystem().getSeparator(), "/"));
-        if (Files.isDirectory(p)){ Files.createDirectories(to); continue; }
+        if (Files.isDirectory(p)){ Files.setLastModifiedTime(Files.createDirectories(to), past(p)); continue; }
         Files.copy(p, to);
+        Files.setLastModifiedTime(to, past(p));
         if (!Fs.isWindows()){ Files.setPosixFilePermissions(to, Files.getPosixFilePermissions(p)); }
       }
     }
