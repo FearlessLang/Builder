@@ -4,6 +4,8 @@ package scripts;
 import java.io.IOException;
 import java.lang.module.ModuleDescriptor.Requires;
 import java.lang.module.ModuleFinder;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,6 +22,7 @@ import offensiveUtils.Require;
 import utils.Join;
 import utils.OneOr;
 import utils.Push;
+import utils.Range;
 
 /// Builds the folder out/deploy/fearless of the folder that holds the repositories, and out/deploy/fearless.zip with that folder:
 /// fearless/programs holds the programs fearlessManager, fearlessOnClick and fearlessMessage, and fearless/fearless_projects/manager_gui holds the gui.
@@ -45,7 +48,11 @@ public final class DeployManager{
     var app= OneOr.of("Expected one folder mods in "+programs, Fs.walk(programs, s -> s.filter(p -> Files.isDirectory(p) && p.getFileName().toString().equals(JavacTool.deployedModsDirName)).toList()).stream()).getParent();
     run(out, Path.of(System.getProperty("java.home"), "bin", "java"+exe).toString(), "-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator",
       "-D"+JavacTool.appDirKey+"="+app, "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey, "-p", app.resolve(JavacTool.deployedModsDirName).toString(), "-m", "FearlessManager/manager.BaseCacheMain");
-    if (Fs.isMac()){ run(out, "codesign", "--force", "--deep", "--sign", "-", programs.toString()); }
+    copiedLinks(programs);
+    if (Fs.isMac()){
+      run(out, "plutil", "-insert", "CFBundleDocumentTypes", "-array", programs.resolve("Contents").resolve("Info.plist").toString());
+      run(out, "codesign", "--force", "--deep", "--sign", "-", programs.toString());
+    }
     var gui= root.resolve("fearless_projects").resolve("manager_gui");
     Fs.copyFresh(repositories.resolve("ManagerGui").resolve("manager_gui"), gui);
     Fs.rmTree(gui.resolve(".fearless_out"));
@@ -107,6 +114,28 @@ public final class DeployManager{
     Fs.rmTree(out.resolve("_content"));
     return out.resolve("fearlessManager"+(Fs.isMac() ? ".app" : ""));
   }
+  /// On macOS the Java runtime gives the open event of the desk to a program only when the Info.plist of the bundle of that program has the key CFBundleDocumentTypes: main adds that key with an empty list, which claims no file.
+  /// The zip holds no link: each link of the image becomes a copy of the file that the link names, before the image is signed.
+  static void copiedLinks(Path programs) throws IOException{
+    for (var link : Fs.walk(programs, s -> s.filter(Files::isSymbolicLink).toList())){
+      var bytes= Files.readAllBytes(link);
+      Files.delete(link);
+      Files.write(link, bytes);
+    }
+  }
+  /// The zip file system of the JDK writes the permissions of an entry without the bit "regular file", and the unzip of macOS drops the permissions of such an entry.
+  static void markRegularFiles(Path zip) throws IOException{
+    var b= ByteBuffer.wrap(Files.readAllBytes(zip)).order(ByteOrder.LITTLE_ENDIAN);
+    var end= b.capacity() - 22;
+    assert b.getInt(end) == 0x06054b50;
+    var at= b.getInt(end + 16);
+    for (var _ : Range.of(0, Short.toUnsignedInt(b.getShort(end + 10)))){
+      assert b.getInt(at) == 0x02014b50;
+      if (b.getInt(at + 38) != 0){ b.putInt(at + 38, b.getInt(at + 38) | 0100000 << 16); }
+      at += 46 + Short.toUnsignedInt(b.getShort(at + 28)) + Short.toUnsignedInt(b.getShort(at + 30)) + Short.toUnsignedInt(b.getShort(at + 32));
+    }
+    Files.write(zip, b.array());
+  }
   /// The zip keeps the permissions of the files on the desks that have them: a program stays a program.
   static void zip(Path zip) throws IOException{
     try (var fs= FileSystems.newFileSystem(zip, Map.of("create", "true", "enablePosixFileAttributes", "true"))){
@@ -117,5 +146,6 @@ public final class DeployManager{
         if (!Fs.isWindows()){ Files.setPosixFilePermissions(to, Files.getPosixFilePermissions(p)); }
       }
     }
+    markRegularFiles(zip);
   }
 }
