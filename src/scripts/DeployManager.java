@@ -98,7 +98,7 @@ public final class DeployManager{
     var runtime= runtime();
     Fs.runTool("jpackage", List.of("--type", "app-image", "--dest", out.toString(), "--name", "fearlessManager", "--icon", icon.toString(),
       "--module-path", mods.toString(), "--module", "FearlessManager/manager.Main", "--runtime-image", runtime.toString(),
-      "--java-options", options("Commons,Coordinator"), "--add-launcher", "fearlessOnClick="+onClick, "--app-content", content.toString()));
+      "--java-options", options("Commons,Coordinator,FearlessManager"), "--add-launcher", "fearlessOnClick="+onClick, "--app-content", content.toString()));
     Fs.rmTree(runtime);
     Fs.rmTree(out.resolve("_content"));
     return out.resolve("fearlessManager"+(Fs.isMac() ? ".app" : ""));
