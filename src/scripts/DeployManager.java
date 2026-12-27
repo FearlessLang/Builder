@@ -26,7 +26,7 @@ import utils.OneOr;
 import utils.Push;
 import utils.Range;
 
-/// Builds the folder out/deploy/fearless(versionId) of the folder that holds the repositories, and out/deploy/fearless(versionId).zip with that folder:
+/// Builds the folder out/deploy/fearless(versionId) of the folder that holds the repositories, and out/deploy/fearless(versionId).zip with that folder, or out/deploy/fearless(versionId).pkg on macOS:
 /// its folder programs holds the programs fearlessManager and fearlessMessage, and its folder fearless_projects/manager_gui holds the gui.
 /// The manager folder is inside that folder too: two versions of Fearless never read the data of each other.
 /// The repositories Commons, Frontend, Coordinator, StandardLibrary, Manager, ManagerGui and Builder are in one folder; cargo is on the PATH.
@@ -58,7 +58,8 @@ public final class DeployManager{
     Fs.copyFresh(repositories.resolve("ManagerGui").resolve("manager_gui"), gui);
     Fs.rmTree(gui.resolve(".fearless_out"));
     Fs.rmTree(gui.resolve(".out"));
-    zip(out.resolve(name+".zip"));
+    if (Fs.isMac()){ pkg(); }
+    else{ zip(out.resolve(name+".zip")); }
     Fs.rmTree(mods);
     System.out.println("Deployed to "+root);
   }
@@ -153,5 +154,30 @@ public final class DeployManager{
       }
     }
     markRegularFiles(zip);
+  }
+  /// macOS runs a program of a downloaded zip from a hidden folder, without the folders next to that program. The files that a package installs run from their own folder.
+  /// The package installs the folder fearless(versionId) in the home folder of the person: that folder is where fearlessManager creates the manager folder.
+  static void pkg() throws IOException, InterruptedException{
+    run(root, "chmod", "-R", "u+w", ".");
+    var work= out.resolve("_pkg");
+    Fs.ensureDir(work);
+    var components= work.resolve("components.plist");
+    run(work, "pkgbuild", "--analyze", "--root", root.toString(), components.toString());
+    Fs.writeUtf8(components, Fs.readUtf8(components).replaceAll("(<key>BundleIsRelocatable</key>\\s*)<true/>", "$1<false/>"));
+    run(work, "pkgbuild", "--root", root.toString(), "--component-plist", components.toString(), "--identifier", name, "--version", "1", "--install-location", "/"+name, "content.pkg");
+    var architecture= System.getProperty("os.arch").contains("aarch64") ? "arm64" : "x86_64";
+    Fs.writeUtf8(work.resolve("distribution.xml"), """
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="1">
+  <title>Fearless</title>
+  <options customize="never" require-scripts="false" hostArchitectures="%1$s"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <choices-outline><line choice="content"/></choices-outline>
+  <choice id="content"><pkg-ref id="%2$s"/></choice>
+  <pkg-ref id="%2$s" version="1">content.pkg</pkg-ref>
+</installer-gui-script>
+""".formatted(architecture, name));
+    run(work, "productbuild", "--distribution", "distribution.xml", "--package-path", ".", out.resolve(name+".pkg").toString());
+    Fs.rmTree(work);
   }
 }
