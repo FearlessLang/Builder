@@ -12,8 +12,7 @@ import tools.Fs;
 import utils.Join;
 import utils.Push;
 
-/// Runs the tests of the three programs of the Manager repository: fearless_message with cargo, then fearless_manager and fearless_on_click with JUnit.
-/// The tests of fearless_on_click, and one test of fearless_manager, change which program the desk opens for extensions that only those tests use.
+/// Runs the tests of the two programs of the Manager repository: fearless_message with cargo, then fearless_manager with JUnit.
 public final class TestManager{
   static final Path manager= DeployManager.repositories.resolve("Manager");
   static final Path testJars= DeployManager.repositories.resolve("Coordinator").resolve("testJars");
@@ -25,7 +24,6 @@ public final class TestManager{
     var message= manager.resolve("fearless_message");
     DeployManager.run(message, "cargo", "test", "--release");
     test("fearless_manager", "-DfearlessMessage="+message.resolve("target").resolve("release").resolve("fearlessMessage"+DeployManager.exe));
-    test("fearless_on_click");
     Fs.rmTree(DeployManager.mods);
   }
   static void test(String project, String... jvmArgs) throws IOException, InterruptedException{

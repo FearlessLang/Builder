@@ -26,14 +26,16 @@ import utils.OneOr;
 import utils.Push;
 import utils.Range;
 
-/// Builds the folder out/deploy/fearless of the folder that holds the repositories, and out/deploy/fearless.zip with that folder:
-/// fearless/programs holds the programs fearlessManager, fearlessOnClick and fearlessMessage, and fearless/fearless_projects/manager_gui holds the gui.
+/// Builds the folder out/deploy/fearless(versionId) of the folder that holds the repositories, and out/deploy/fearless(versionId).zip with that folder:
+/// its folder programs holds the programs fearlessManager and fearlessMessage, and its folder fearless_projects/manager_gui holds the gui.
+/// The manager folder is inside that folder too: two versions of Fearless never read the data of each other.
 /// The repositories Commons, Frontend, Coordinator, StandardLibrary, Manager, ManagerGui and Builder are in one folder; cargo is on the PATH.
 public final class DeployManager{
   static final Path repositories= Path.of("").toAbsolutePath().getParent().getParent();
   static final Path out= repositories.resolve("out").resolve("deploy");
   static final Path mods= out.resolve("_mods");
-  static final Path root= out.resolve("fearless");
+  static final String name= "fearless"+versionId();
+  static final Path root= out.resolve(name);
   static final String exe= Fs.isWindows() ? ".exe" : "";
   static final Pattern platformJar= Pattern.compile("-(windows|macos|linux)-(x64|arm64)-");
   public static void main(String[] args) throws IOException, InterruptedException{
@@ -51,18 +53,18 @@ public final class DeployManager{
     run(out, Path.of(System.getProperty("java.home"), "bin", "java"+exe).toString(), "-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator",
       "-D"+JavacTool.appDirKey+"="+app, "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey, "-p", app.resolve(JavacTool.deployedModsDirName).toString(), "-m", "FearlessManager/manager.BaseCacheMain");
     copiedLinks(programs);
-    //On macOS the Java runtime gives the open event of the desk to a program only when the Info.plist of the bundle of that program has the key CFBundleDocumentTypes: an empty list claims no file.
-    if (Fs.isMac()){
-      run(out, "plutil", "-insert", "CFBundleDocumentTypes", "-array", programs.resolve("Contents").resolve("Info.plist").toString());
-      run(out, "codesign", "--force", "--deep", "--sign", "-", programs.toString());
-    }
+    if (Fs.isMac()){ run(out, "codesign", "--force", "--deep", "--sign", "-", programs.toString()); }
     var gui= root.resolve("fearless_projects").resolve("manager_gui");
     Fs.copyFresh(repositories.resolve("ManagerGui").resolve("manager_gui"), gui);
     Fs.rmTree(gui.resolve(".fearless_out"));
     Fs.rmTree(gui.resolve(".out"));
-    zip(out.resolve("fearless.zip"));
+    zip(out.resolve(name+".zip"));
     Fs.rmTree(mods);
     System.out.println("Deployed to "+root);
+  }
+  static String versionId(){
+    var text= Fs.readUtf8(repositories.resolve("Coordinator").resolve("Build").resolve("src").resolve("resources").resolve("ResolveResource.java"));
+    return OneOr.of("Expected one versionId", Pattern.compile("versionId= \"([0-9_]+)\"").matcher(text).results().map(m -> m.group(1)));
   }
   static void run(Path folder, String... command) throws IOException, InterruptedException{
     var code= Fs.processBuilder(List.of(command)).directory(folder.toFile()).inheritIO().start().waitFor();
@@ -76,7 +78,7 @@ public final class DeployManager{
     module("Commons", repositories.resolve("Commons").resolve("src"));
     module("FearlessFrontend", repositories.resolve("Frontend").resolve("FearlessFrontend").resolve("src"), repositories.resolve("Frontend").resolve("FearlessFrontend").resolve("srcModule"));
     module("Coordinator", repositories.resolve("Coordinator").resolve("src"), repositories.resolve("Coordinator").resolve("srcModule"));
-    module("FearlessOnClick", repositories.resolve("Manager").resolve("fearless_on_click").resolve("src"), repositories.resolve("Manager").resolve("fearless_on_click").resolve("src_module"));
+    Fs.copyTreeFlat(repositories.resolve("Manager").resolve("external_jars"), mods);
     module("FearlessManager", repositories.resolve("Manager").resolve("fearless_manager").resolve("src"), repositories.resolve("Manager").resolve("fearless_manager").resolve("src_module"));
   }
   static void module(String name, Path... srcs){
@@ -95,10 +97,10 @@ public final class DeployManager{
       "--output", res.toString(), "--no-header-files", "--no-man-pages", "--strip-debug", "--compress", "zip-0"));
     return res;
   }
-  static String options(String nativeAccess){
-    return Join.of(Push.<String>of(List.of("-ea", "-Xss16m", "--enable-native-access="+nativeAccess, "-D"+JavacTool.appDirKey+"=$APPDIR", "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey), ChildJvm.rootLocale), "", " ", "");
+  static String options(){
+    return Join.of(Push.<String>of(List.of("-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator,FearlessManager,fileassociations", "-D"+JavacTool.appDirKey+"=$APPDIR", "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey), ChildJvm.rootLocale), "", " ", "");
   }
-  /// One image with the launchers fearlessManager and fearlessOnClick; neither opens a console.
+  /// The image of the program fearlessManager, which opens no console.
   /// The folder app of content becomes part of the folder app of the image.
   static Path image(){
     var packaging= repositories.resolve("Coordinator").resolve("_fearless_packaging");
@@ -107,12 +109,10 @@ public final class DeployManager{
     Fs.copyFresh(repositories.resolve("StandardLibrary").resolve("base"), content.resolve("stdLib").resolve("base"));
     Fs.copyFresh(repositories.resolve("StandardLibrary").resolve("rt"), content.resolve("stdLib").resolve("rt"));
     Fs.copyFresh(repositories.resolve("StandardLibrary").resolve("fonts"), content.resolve("stdLib").resolve("fonts"));
-    var onClick= out.resolve("_content").resolve("fearlessOnClick.properties");
-    Fs.writeUtf8(onClick, "module=FearlessOnClick/onClick.Main\njava-options="+options("Commons,FearlessOnClick")+"\nicon="+icon.toString().replace("\\", "\\\\")+"\n");
     var runtime= runtime();
     Fs.runTool("jpackage", List.of("--type", "app-image", "--dest", out.toString(), "--name", "fearlessManager", "--icon", icon.toString(),
       "--module-path", mods.toString(), "--module", "FearlessManager/manager.Main", "--runtime-image", runtime.toString(),
-      "--java-options", options("Commons,Coordinator,FearlessManager"), "--add-launcher", "fearlessOnClick="+onClick, "--app-content", content.toString()));
+      "--java-options", options(), "--app-content", content.toString()));
     Fs.rmTree(runtime);
     Fs.rmTree(out.resolve("_content"));
     return out.resolve("fearlessManager"+(Fs.isMac() ? ".app" : ""));
@@ -145,7 +145,7 @@ public final class DeployManager{
   static void zip(Path zip) throws IOException{
     try (var fs= FileSystems.newFileSystem(zip, Map.of("create", "true", "enablePosixFileAttributes", "true"))){
       for (var p : Fs.walk(root, Stream::toList)){
-        var to= fs.getPath("/fearless").resolve(root.relativize(p).toString().replace(root.getFileSystem().getSeparator(), "/"));
+        var to= fs.getPath("/"+name).resolve(root.relativize(p).toString().replace(root.getFileSystem().getSeparator(), "/"));
         if (Files.isDirectory(p)){ Files.setLastModifiedTime(Files.createDirectories(to), past(p)); continue; }
         Files.copy(p, to);
         Files.setLastModifiedTime(to, past(p));
