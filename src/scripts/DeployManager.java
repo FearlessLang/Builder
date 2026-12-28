@@ -71,11 +71,11 @@ public final class DeployManager{
     var code= Fs.processBuilder(List.of(command)).directory(folder.toFile()).inheritIO().start().waitFor();
     Require.check(code == 0, "The command "+List.of(command)+" ended with the exit code "+code);
   }
+  static String current(){ return (Fs.isWindows() ? "windows" : Fs.isMac() ? "macos" : "linux")+"-"+(System.getProperty("os.arch").contains("aarch64") ? "arm64" : "x64"); }
   static void modules(){
     Fs.ensureDir(mods);
     Fs.copyTreeFlat(repositories.resolve("Coordinator").resolve("externalJars"), mods);
-    var current= (Fs.isWindows() ? "windows" : Fs.isMac() ? "macos" : "linux")+"-"+(System.getProperty("os.arch").contains("aarch64") ? "arm64" : "x64");
-    Fs.walk(mods, s -> s.filter(p -> !p.toString().endsWith(".jar") || platformJar.matcher(p.getFileName().toString()).find() && !p.getFileName().toString().contains("-"+current+"-")).filter(Files::isRegularFile).toList()).forEach(Fs::rmTree);
+    Fs.walk(mods, s -> s.filter(p -> !p.toString().endsWith(".jar") || platformJar.matcher(p.getFileName().toString()).find() && !p.getFileName().toString().contains("-"+current()+"-")).filter(Files::isRegularFile).toList()).forEach(Fs::rmTree);
     module("Commons", repositories.resolve("Commons").resolve("src"));
     module("FearlessFrontend", repositories.resolve("Frontend").resolve("FearlessFrontend").resolve("src"), repositories.resolve("Frontend").resolve("FearlessFrontend").resolve("srcModule"));
     module("Coordinator", repositories.resolve("Coordinator").resolve("src"), repositories.resolve("Coordinator").resolve("srcModule"));
@@ -84,7 +84,7 @@ public final class DeployManager{
   }
   static void module(String name, Path... srcs){
     var classes= out.resolve("_classes").resolve(name);
-    JavacTool.javac(List.of(srcs), classes, mods);
+    JavacTool.javac(List.of(srcs), classes, mods, List.of("-classfile"));
     JavacTool.jar(classes, mods.resolve(name+".jar"));
     Fs.rmTree(out.resolve("_classes"));
   }
@@ -99,7 +99,7 @@ public final class DeployManager{
     return res;
   }
   static String options(){
-    return Join.of(Push.<String>of(List.of("-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator,FearlessManager,fileassociations", "-D"+JavacTool.appDirKey+"=$APPDIR", "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey), ChildJvm.rootLocale), "", " ", "");
+    return Join.of(Push.<String>of(List.of("-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator,FearlessManager,fileassociations,io.github.humbleui.skija.shared", "--add-modules=io.github.humbleui.skija."+current().replace('-', '.'), "-D"+JavacTool.appDirKey+"=$APPDIR", "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey), ChildJvm.rootLocale), "", " ", "");
   }
   /// The image of the program fearlessManager, which opens no console.
   /// The folder app of content becomes part of the folder app of the image.
