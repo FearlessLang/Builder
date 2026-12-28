@@ -51,7 +51,7 @@ public final class DeployManager{
     Files.copy(repositories.resolve("Manager").resolve("fearless_message").resolve("target").resolve("release").resolve("fearlessMessage"+exe), launcher.resolveSibling("fearlessMessage"+exe));
     var app= OneOr.of("Expected one folder mods in "+programs, Fs.walk(programs, s -> s.filter(p -> Files.isDirectory(p) && p.getFileName().toString().equals(JavacTool.deployedModsDirName)).toList()).stream()).getParent();
     run(out, Path.of(System.getProperty("java.home"), "bin", "java"+exe).toString(), "-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator",
-      "-D"+JavacTool.appDirKey+"="+app, "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey, "-p", app.resolve(JavacTool.deployedModsDirName).toString(), "-m", "FearlessManager/manager.BaseCacheMain");
+      "-D"+JavacTool.appDirKey+"="+app, "-p", app.resolve(JavacTool.deployedModsDirName).toString(), "-m", "FearlessManager/manager.BaseCacheMain");
     copiedLinks(programs);
     if (Fs.isMac()){ run(out, "codesign", "--force", "--deep", "--sign", "-", programs.toString()); }
     var gui= root.resolve("fearless_projects").resolve("manager_gui");
@@ -99,7 +99,7 @@ public final class DeployManager{
     return res;
   }
   static String options(){
-    return Join.of(Push.<String>of(List.of("-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator,FearlessManager,fileassociations,io.github.humbleui.skija.shared", "--add-modules=io.github.humbleui.skija."+current().replace('-', '.'), "-D"+JavacTool.appDirKey+"=$APPDIR", "-D"+JavacTool.launcherKey+"="+JavacTool.consoleKey), ChildJvm.rootLocale), "", " ", "");
+    return Join.of(Push.<String>of(List.of("-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator,FearlessManager,fileassociations,io.github.humbleui.skija.shared", "--add-modules=io.github.humbleui.skija."+current().replace('-', '.'), "-D"+JavacTool.appDirKey+"=$APPDIR"), ChildJvm.rootLocale), "", " ", "");
   }
   /// The image of the program fearlessManager, which opens no console.
   /// The folder app of content becomes part of the folder app of the image.
