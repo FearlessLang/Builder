@@ -31,7 +31,7 @@ import utils.Push;
 import utils.Range;
 
 /// Builds the folder out/deploy/fearless(versionId) of the folder that holds the repositories, and out/deploy/fearless(versionId).zip with that folder, or out/deploy/fearless(versionId).pkg on macOS:
-/// its folder programs holds the programs fearlessManager and fearlessMessage, and its folder fearless_projects/manager_gui holds the gui.
+/// its folder programs, or its app Fearless on macOS, holds the programs fearlessManager and fearlessMessage, and its folder fearless_projects/manager_gui holds the gui.
 /// Its folder eclipse_plugin holds the plugin that shows the fearless projects in Eclipse.
 /// The manager folder is inside that folder too: two versions of Fearless never read the data of each other.
 /// The repositories Commons, Frontend, Coordinator, StandardLibrary, Manager, ManagerGui and Builder are in one folder; cargo is on the PATH.
@@ -48,7 +48,7 @@ public final class DeployManager{
     assert Path.of("").toAbsolutePath().endsWith(Path.of("Builder", "src"));
     Fs.cleanDir(out);
     modules();
-    var programs= root.resolve("programs"+(Fs.isMac() ? ".app" : ""));
+    var programs= root.resolve(Fs.isMac() ? "Fearless.app" : "programs");
     Fs.ensureDir(root);
     Fs.move(image(), programs);
     var launcher= OneOr.of("Expected one fearlessManager"+exe+" in "+programs, Fs.walk(programs, s -> s.filter(p -> p.getFileName().toString().equals("fearlessManager"+exe)).toList()).stream());
@@ -197,10 +197,16 @@ public final class DeployManager{
     Fs.writeUtf8(components, Fs.readUtf8(components).replaceAll("(<key>BundleIsRelocatable</key>\\s*)<true/>", "$1<false/>"));
     run(work, "pkgbuild", "--root", root.toString(), "--component-plist", components.toString(), "--identifier", name, "--version", "1", "--install-location", "/"+name, "content.pkg");
     var architecture= System.getProperty("os.arch").contains("aarch64") ? "arm64" : "x86_64";
+    Fs.writeUtf8(work.resolve("conclusion.txt"), """
+Fearless is in the folder %s of your home folder.
+To see that folder: in the Finder, open the menu Go, then Home.
+Start Fearless in that folder.
+""".formatted(name));
     Fs.writeUtf8(work.resolve("distribution.xml"), """
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="1">
   <title>Fearless</title>
+  <conclusion file="conclusion.txt" mime-type="text/plain"/>
   <options customize="never" require-scripts="false" hostArchitectures="%1$s"/>
   <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
   <choices-outline><line choice="content"/></choices-outline>
@@ -208,7 +214,7 @@ public final class DeployManager{
   <pkg-ref id="%2$s" version="1">content.pkg</pkg-ref>
 </installer-gui-script>
 """.formatted(architecture, name));
-    run(work, "productbuild", "--distribution", "distribution.xml", "--package-path", ".", out.resolve(name+".pkg").toString());
+    run(work, "productbuild", "--distribution", "distribution.xml", "--package-path", ".", "--resources", ".", out.resolve(name+".pkg").toString());
     Fs.rmTree(work);
   }
 }
