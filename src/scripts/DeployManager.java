@@ -1,6 +1,7 @@
 // from Builder/src: java -ea --module-path ../../Commons/Commons.jar --add-modules Commons scripts/DeployManager.java
 package scripts;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.module.ModuleDescriptor.Requires;
 import java.lang.module.ModuleFinder;
@@ -11,6 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -28,6 +32,7 @@ import utils.Range;
 
 /// Builds the folder out/deploy/fearless(versionId) of the folder that holds the repositories, and out/deploy/fearless(versionId).zip with that folder, or out/deploy/fearless(versionId).pkg on macOS:
 /// its folder programs holds the programs fearlessManager and fearlessMessage, and its folder fearless_projects/manager_gui holds the gui.
+/// Its folder eclipse_plugin holds the plugin that shows the fearless projects in Eclipse.
 /// The manager folder is inside that folder too: two versions of Fearless never read the data of each other.
 /// The repositories Commons, Frontend, Coordinator, StandardLibrary, Manager, ManagerGui and Builder are in one folder; cargo is on the PATH.
 public final class DeployManager{
@@ -58,11 +63,37 @@ public final class DeployManager{
     Fs.copyFresh(repositories.resolve("ManagerGui").resolve("manager_gui"), gui);
     Fs.rmTree(gui.resolve(".fearless_out"));
     Fs.rmTree(gui.resolve(".out"));
+    eclipsePlugin(launcher.resolveSibling("fearlessMessage"+exe), app.resolve("stdLib").resolve("baseCache"));
     if (Fs.isMac()){ pkg(); }
     else{ zip(out.resolve(name+".zip")); }
     Fs.rmTree(mods);
     System.out.println("Deployed to "+root);
   }
+  static List<String> jars(Path folder){ return Fs.walk(folder, s -> s.filter(p -> p.toString().endsWith(".jar")).map(Path::toString).toList()); }
+  static List<String> sources(Path folder){ return Fs.walk(folder, s -> s.filter(p -> p.toString().endsWith(".java")).map(Path::toString).toList()); }
+  static final Path plugin= repositories.resolve("ManagerGui").resolve("eclipse_plugin");
+  static final Path eclipseJars= repositories.resolve("ManagerGui").resolve("eclipse_jars");
+  /// The java that runs Eclipse is older than the java of everything else here.
+  static void pluginClasses(Path classes){
+    Fs.runTool("javac", Push.<String>of(List.of("-encoding", "UTF-8", "--release", "21", "-Xlint:-path", "-d", classes.toString(), "-cp", Join.of(jars(eclipseJars), "", File.pathSeparator, "")), sources(plugin.resolve("src"))));
+  }
+  /// Eclipse loads the plugin again only when the version of the plugin changes: each deploy gives a version of its own.
+  static void eclipsePlugin(Path message, Path baseCache){
+    var folder= root.resolve("eclipse_plugin");
+    var classes= out.resolve("_plugin_classes");
+    var manifest= out.resolve("_manifest.mf");
+    var version= "3.8.0."+DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC).format(Instant.now());
+    pluginClasses(classes);
+    Fs.writeUtf8(manifest, Fs.readUtf8(plugin.resolve("META-INF").resolve("MANIFEST.MF")).replace("Bundle-Version: 3.8.0\n", "Bundle-Version: "+version+"\n"));
+    assert Fs.readUtf8(manifest).contains(version);
+    Fs.ensureDir(folder.resolve("plugins"));
+    var content= Stream.of("plugin.xml", "icons", "syntaxes", "themes").flatMap(n -> Stream.of("-C", plugin.toString(), n)).toList();
+    Fs.runTool("jar", Push.<String>of(List.of("--create", "--file", folder.resolve("plugins").resolve("fearlessPluginProject_"+version+".jar").toString(), "--manifest", manifest.toString(), "-C", classes.toString(), "."), content));
+    Fs.writeUtf8(folder.resolve("manager.info"), "{\"fearlessMessage\":\""+from(folder, message)+"\",\"baseCache\":\""+from(folder, baseCache)+"\"}\n");
+    Fs.rmTree(classes);
+    Fs.rmTree(manifest);
+  }
+  static String from(Path folder, Path to){ return folder.relativize(to).toString().replace("\\", "/"); }
   static String versionId(){
     var text= Fs.readUtf8(repositories.resolve("Coordinator").resolve("Build").resolve("src").resolve("resources").resolve("ResolveResource.java"));
     return OneOr.of("Expected one versionId", Pattern.compile("versionId= \"([0-9_]+)\"").matcher(text).results().map(m -> m.group(1)));
