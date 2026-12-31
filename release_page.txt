@@ -1,0 +1,42 @@
+Fearless: the compiler, the standard library, and the manager that compiles and runs fearless projects.
+
+Fearless still changes every day. This is the only release: the next one replaces it.
+
+| File | For |
+|---|---|
+| `fearless_windows.zip` | Windows (64 bit) |
+| `fearless_mac.pkg` | macOS (a Mac with an Apple chip) |
+| `fearless_linux.zip` | Linux (64 bit, x86) |
+
+GitHub adds the two files "Source code" by itself: they do not hold Fearless.
+
+## The first start
+The programs have no paid signature, so Windows and macOS stop them until you allow them. You do this once.
+
+**Windows**
+1. Before you extract the zip, right click it and select Properties.
+2. Select Unblock, and press OK.
+3. Extract the zip.
+4. In the folder `programs`, start `fearlessManager`.
+5. The Fearless icon is now in the tray, near the clock. Click it, then Open Fearless.
+
+**macOS**
+1. Double click `fearless_mac.pkg`. macOS says that it was not opened: press Done.
+2. Open the Apple menu, then System Settings, then Privacy & Security, and scroll down to Security.
+3. Press Open Anyway, then Open Anyway again, and write the password of your Mac.
+4. In the window that opens, press Continue, Install, Close. The last page says where Fearless is.
+5. In that folder, start Fearless.
+6. The Fearless icon is now in the Dock. Click it.
+
+**Linux**
+1. Extract the zip.
+2. In the folder `programs/bin`, start `fearlessManager`.
+3. The Fearless icon is now in the tray. Click it, then Open Fearless.
+
+After some seconds, the icon `manager_gui` on the desktop opens the same window.
+
+## When you have an older release
+1. Quit the older Fearless.
+2. Install this one: it goes in a folder of its own, with its date in the name.
+3. This one does not know the fearless projects of the older one. Add each of them again, with Add from this computer.
+4. New projects are made in the folder `fearless_projects` of the older one. Move yours out of there before you delete that folder.

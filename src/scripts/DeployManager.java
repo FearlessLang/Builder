@@ -95,8 +95,9 @@ public final class DeployManager{
   }
   static String from(Path folder, Path to){ return folder.relativize(to).toString().replace("\\", "/"); }
   static String versionId(){
-    var text= Fs.readUtf8(repositories.resolve("Coordinator").resolve("Build").resolve("src").resolve("resources").resolve("ResolveResource.java"));
-    return OneOr.of("Expected one versionId", Pattern.compile("versionId= \"([0-9_]+)\"").matcher(text).results().map(m -> m.group(1)));
+    var id= Fs.readUtf8(repositories.resolve("Builder").resolve("release.txt")).lines().findFirst().get();
+    assert id.matches("[0-9_]+");
+    return id;
   }
   static void run(Path folder, String... command) throws IOException, InterruptedException{
     var code= Fs.processBuilder(List.of(command)).directory(folder.toFile()).inheritIO().start().waitFor();

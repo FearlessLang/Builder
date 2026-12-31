@@ -1,0 +1,57 @@
+name: release
+on:
+  push:
+    branches: [main]
+    paths: [release.txt]
+permissions:
+  contents: write
+jobs:
+  pack:
+    if: github.repository == 'FearlessLang/Builder'
+    strategy:
+      matrix:
+        include:
+          - { os: windows-2022, file: fearless_windows.zip }
+          - { os: ubuntu-22.04, file: fearless_linux.zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: Builder
+      - run: tail -n +3 Builder/release.txt | while read -r name commit; do git init -q "$name"; git -C "$name" fetch -q --depth 1 "https://github.com/FearlessLang/$name" "$commit"; git -C "$name" checkout -q FETCH_HEAD; done
+      - uses: actions/setup-java@v6
+        with:
+          distribution: oracle
+          java-version: '26'
+      - run: java -ea --module-path ../../Commons/Commons.jar --add-modules Commons scripts/DeployManager.java
+        working-directory: Builder/src
+      - run: mv out/deploy/fearless*.zip ${{ matrix.file }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.file }}
+          path: ${{ matrix.file }}
+          compression-level: 0
+  release:
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - run: |
+          { read -r id; read -r sum; } < release.txt
+          curl -fsSL -o files/fearless_mac.pkg "https://github.com/marcoautomation2/Builder/releases/download/mac_$id/fearless_mac.pkg"
+          echo "$sum  files/fearless_mac.pkg" | sha256sum --check
+          old=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          gh release create "$id" files/fearless_windows.zip files/fearless_mac.pkg files/fearless_linux.zip --title "Fearless $id" --notes-file release_page.txt --target "$GITHUB_SHA" --draft
+          for tag in $old; do gh release delete "$tag" --cleanup-tag --yes; done
+          gh release edit "$id" --draft=false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
