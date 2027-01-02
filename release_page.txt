@@ -26,7 +26,7 @@ The programs have no paid signature, so Windows and macOS stop them until you al
 3. Press Open Anyway, then Open Anyway again, and write the password of your Mac.
 4. In the window that opens, press Continue, Install, Close. The last page says where Fearless is.
 5. In that folder, start Fearless.
-6. The Fearless icon is now in the Dock. Click it.
+6. The Fearless icon is now in the menu bar, near the clock. Click it, then Open Fearless.
 
 **Linux**
 1. Extract the zip.
