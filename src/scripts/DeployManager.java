@@ -58,7 +58,12 @@ public final class DeployManager{
     run(out, Path.of(System.getProperty("java.home"), "bin", "java"+exe).toString(), "-ea", "-Xss16m", "--enable-native-access=Commons,Coordinator",
       "-D"+JavacTool.appDirKey+"="+app, "-p", app.resolve(JavacTool.deployedModsDirName).toString(), "-m", "FearlessManager/manager.BaseCacheMain");
     copiedLinks(programs);
-    if (Fs.isMac()){ run(out, "codesign", "--force", "--deep", "--sign", "-", programs.toString()); }
+    if (Fs.isMac()){
+      var info= programs.resolve("Contents").resolve("Info.plist").toString();
+      run(out, "plutil", "-insert", "LSUIElement", "-bool", "true", info);
+      run(out, "plutil", "-replace", "CFBundleName", "-string", "Fearless", info);
+      run(out, "codesign", "--force", "--deep", "--sign", "-", programs.toString());
+    }
     var gui= root.resolve("fearless_projects").resolve("manager_gui");
     Fs.copyFresh(repositories.resolve("ManagerGui").resolve("manager_gui"), gui);
     Fs.rmTree(gui.resolve(".fearless_out"));
